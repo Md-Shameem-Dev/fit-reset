@@ -1,0 +1,13 @@
+{
+  "name": "FitReset 30 — 30-Day Fit Reset",
+  "short_name": "FitReset 30",
+  "description": "30-day home training, nutrition and habit tracker. Works offline; data stays on your device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1110",
+  "theme_color": "#0c1110",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
