@@ -2,7 +2,7 @@
 
 A 30-day home training, nutrition and habit tracker: dumbbells, a skipping rope and Indian non-vegetarian meals. It's one static page with no build step and no backend. It works offline and can be installed as an app (PWA). Your data stays in your browser.
 
-**Live:** https://Md-Shameem-Dev.github.io/fitreset-30/
+**Live:** https://md-shameem-dev.github.io/fit-reset/
 
 ## Features
 
