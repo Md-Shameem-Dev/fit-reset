@@ -272,6 +272,17 @@ button:hover{border-color:#46424d}
 .check:checked,input[type=checkbox]:checked{background:var(--go);border-color:var(--go)}
 .check:checked::before,input[type=checkbox]:checked::before{transform:translateY(-1px) rotate(45deg) scale(1)}
 .check:hover,input[type=checkbox]:hover{border-color:#6d6873}
+/* coach */
+.coach{background:#151418;border-radius:16px;padding:16px 18px;margin:0 0 8px}
+.coachsub{font-size:14px;margin-top:2px}
+.coach .q{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;margin-top:14px}
+.coach .q>span{font-size:14px;color:var(--muted);font-weight:600}
+.chip.on{background:var(--orange);color:var(--orange-ink);border-color:var(--orange);font-weight:700}
+.ciend{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.coachnotes{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;font-size:14px;color:var(--text)}
+.coachnotes li::marker{color:var(--orange)}
+.exactions{display:flex;gap:18px;align-items:center}
+@media(max-width:520px){.coach .q{grid-template-columns:1fr;gap:6px}}
 .targets .card{display:grid;grid-template-columns:auto 1fr;gap:6px 24px;align-items:center}
 .targets .stats{grid-template-columns:repeat(4,1fr);margin:0}
 .targets .note{grid-column:1/-1;margin-top:2px}
@@ -363,6 +374,7 @@ button:hover{border-color:#46424d}
 <section id="plan" class="grid">
   <div class="card">
     <div class="section-title"><h2 id="workoutTitle">Upper-body strength</h2><span class="tag" id="workoutTag">Strength</span></div>
+    <div class="coach hidden" id="coach"><div id="coachBody"></div></div>
     <div id="exerciseList"></div>
     <div class="progress"><i id="workoutProgress"></i></div>
     <small class="muted" id="workoutProgressText">0 exercises completed</small>
@@ -629,6 +641,7 @@ button:hover{border-color:#46424d}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="guide.js"></script>
+<script src="exercises.js"></script>
 <script>
 "use strict";
 /* ---------- Plan data ---------- */
@@ -718,7 +731,7 @@ function normalize(s){
     profile:Object.assign({name:"",start:"",weight:70,height:170,age:21,sex:"male",activity:"1.45",pace:"450",override:"",stepGoal:8000},obj(s.profile)),
     checks:obj(s.checks),exerciseDone:obj(s.exerciseDone),sets:obj(s.sets),food:obj(s.food),
     water:obj(s.water),steps:obj(s.steps),journal:obj(s.journal),logs:Array.isArray(s.logs)?s.logs:[],
-    mini:obj(s.mini),
+    mini:obj(s.mini),plans:obj(s.plans),checkin:obj(s.checkin),
     rem:Object.assign({morning:"07:00",evening:"21:00",notify:false,sentM:"",sentE:""},obj(s.rem)),
     meta:Object.assign({savedAt:0,lastBackup:""},obj(s.meta))
   };
@@ -845,13 +858,85 @@ function renderHeader(){
 
 /* ---------- Nudges: what to do next, shown at the top ---------- */
 const nowHM=()=>{const n=new Date();return String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")};
-const workoutDone=d=>{const n=(state.exerciseDone[d]||[]).length;return !!state.mini[d]||n>=Math.ceil(split[(d-1)%7].ex.length/2)};
+const workoutDone=d=>{const n=(state.exerciseDone[d]||[]).length;return !!state.mini[d]||n>=Math.ceil((state.plans[d]||split[(d-1)%7]).ex.length/2)};
+
+/* ---------- Smart coach: builds each day's workout on the device ----------
+   Morning check-in (sleep, energy, soreness, sick) + last week's consistency + the week of the
+   challenge decide the session. Main lifts stay the same for 2 weeks so you can beat your numbers;
+   accessories rotate weekly for variety. Once a day is checked in or logged, its plan is saved. */
+const LIBX={};for(const s in LIB)LIB[s].forEach(e=>LIBX[e.n]={...e,slot:s});
+const CUES={};split.forEach(w=>w.ex.forEach(e=>{if(!(e[0] in CUES))CUES[e[0]]=e[2]}));
+const SLOTCUE={squat:"Chest tall, sit back, knees track over toes.",hinge:"Hips back, flat back, soft knees.",lunge:"Torso tall, front knee over mid-foot.",push_h:"Elbows about 45° from your body, control the lowering.",push_v:"Ribs down, press straight up.",pull_h:"Flat back, pull your elbow to your hip.",biceps:"No swinging, elbows by your sides.",triceps:"Keep elbows still, lower slowly.",glute:"Squeeze 1 sec at the top.",calf:"Full range, slow on the way down.",core:"Brace and breathe; lower back stays controlled."};
+const FOCUS={0:["push_h","pull_h","push_v","biceps","triceps","core"],2:["squat","hinge","lunge","glute","calf","core"],4:["squat","push_h","pull_h","lunge","biceps","core"]};
+const COMPOUND=new Set(["squat","hinge","lunge","push_h","push_v","pull_h"]);
+const AREA={squat:"legs",hinge:"legs",lunge:"legs",glute:"legs",calf:"legs",push_h:"chest",push_v:"chest",pull_h:"back",biceps:"arms",triceps:"arms",core:"core"};
+const SORE_LABEL={legs:"legs",back:"back",chest:"chest & shoulders",arms:"arms",core:"core"};
+function strHash(s){let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
+function pickEx(slot,d,k,used){
+  const list=LIB[slot],main=COMPOUND.has(slot)&&k<3,key=main?(d<=14?0:1):Math.ceil(d/7)-1;
+  const i=key===0?0:strHash((state.profile.start||"")+slot+key+(main?"b":"w"))%list.length;
+  for(let t=0;t<list.length;t++){const e=list[(i+t)%list.length];if(!used.has(e.n))return e}
+  return list[i];
+}
+function presc(e,slot,sets){const side=e.o.includes("side")?" each side":"";
+  if(e.o.includes("sec"))return `${sets} × 20–30 sec${side}`;
+  if(slot==="calf")return `${sets} × 15`;
+  if(slot==="core")return `${sets} × 10–12${side}`;
+  if(slot==="lunge")return `${sets} × 8–10${side}`;
+  return COMPOUND.has(slot)?`${sets} × 8–12${side}`:`${sets} × 12–15${side}`}
+function readiness(c){if(!c)return"normal";if(c.sick)return"sick";
+  const s=(+c.sleep||0)+(c.energy>=4?2:c.energy>=3?1:0);return s>=4?"great":s<=1?"low":"normal"}
+function weeklyTrend(d){
+  const td=todayDay();if(td&&d>td)return{lvl:"steady",done:0,total:0}; // previews of future days
+  let total=0,done=0;for(let x=Math.max(1,d-7);x<d;x++){if(split[(x-1)%7].type==="Recovery")continue;total++;if(workoutDone(x))done++}
+  if(d<=7||total<3)return{lvl:"steady",done,total};
+  const r=done/total;return{lvl:r>=.85?"up":r<.5?"down":"steady",done,total}}
+function plateauNote(){
+  if(state.profile.override)return null;const today=parseISO(iso(new Date())),avg=(a,b)=>{const v=state.logs.filter(l=>+l.weight>0).filter(l=>{const k=(today-parseISO(l.date))/DAY_MS;return k>=a&&k<b}).map(l=>+l.weight);return v.length>=2?v.reduce((s,x)=>s+x,0)/v.length:null};
+  const now=avg(0,7),prev=avg(7,14);
+  return now!==null&&prev!==null&&now-prev>-0.2?`Your weekly average weight is flat (${r1(prev)} → ${r1(now)} kg). Try about 150 kcal less: Settings → Override calorie target.`:null}
+function buildPlan(d){
+  const base=split[(d-1)%7],c=state.checkin[d],r=readiness(c),sore=new Set((c&&c.sore)||[]),trend=weeklyTrend(d),deload=d>=22&&d<=28,notes=[];
+  const mk=(b,extra)=>({name:b.name,type:b.type,desc:b.desc,ex:b.ex.map(e=>e.slice()),ready:r,notes,...extra});
+  if(r==="sick"){notes.push("You’re unwell, so today is rest and an easy walk only. Ticking your habits still counts for the streak.");return mk(split[6],{name:"Rest and recover",desc:"Rest, fluids, an easy walk only if you feel up to it."})}
+  if(base.type==="Recovery")return mk(base);
+  if(base.type==="Strength"){
+    let slots=FOCUS[(d-1)%7].slice();
+    const soreSlots=slots.filter(s=>sore.has(AREA[s])||(s==="hinge"&&sore.has("back")));
+    if(soreSlots.length>=3){notes.push("You’re sore in the muscles this session trains, so it’s swapped for easy cardio. You’ll train them again once they recover.");return mk(split[3])}
+    if(soreSlots.length){slots=slots.filter(s=>!soreSlots.includes(s));notes.push(`Skipping ${[...new Set(soreSlots.map(s=>SORE_LABEL[AREA[s]]))].join(" and ")} work while it’s sore.`)}
+    let main=3,acc=2;
+    if(r==="low"){slots=slots.slice(0,3);main=2;notes.push("Short sleep or low energy: 3 exercises, 2 sets each. Showing up matters more than volume today.")}
+    else{
+      if(trend.lvl==="down"){slots=slots.slice(0,4);notes.push(`You did ${trend.done} of ${trend.total} workouts last week, so this week’s sessions are shorter. Consistency first.`)}
+      if(trend.lvl==="up"){main=4;notes.push(`You did ${trend.done} of ${trend.total} workouts last week. Level up: +1 set on the main lifts.`)}
+      if(deload){main=Math.max(2,main-1);notes.push("Week 4 is a lighter week: 1 set fewer. Keep the weights and focus on clean form.")}
+      if(r==="great"&&!deload)notes.push(main<4?"You’re well rested: +1 set on your first two exercises.":"You’re well rested: aim for the top of each rep range today.")}
+    const used=new Set(),ex=slots.map((s,k)=>{const e=pickEx(s,d,k,used);used.add(e.n);
+      let sets=COMPOUND.has(s)&&k<3?main:acc;if(r==="great"&&k<2&&!deload)sets=Math.min(4,sets+1);
+      return[e.n,presc(e,s,sets),CUES[e.n]||SLOTCUE[s],s]});
+    if(d>14&&d<=17)notes.push("New 2-week block: your main lifts changed. Log your sets so the app can suggest progress.");
+    return mk(base,{ex});
+  }
+  const f=r==="low"?0.6:deload?0.75:(r==="great"||trend.lvl==="up")?1.25:1;
+  const ex=base.ex.map(e=>{const x=e.slice();if(f!==1)x[1]=x[1].replace(/(\d+)(?:–(\d+))?\s*(min|rounds)/g,(m,a,b,u)=>`${Math.max(1,Math.round(a*f))}${b?"–"+Math.max(1,Math.round(b*f)):""} ${u}`);return x});
+  if(f<1)notes.push(r==="low"?"Low energy: everything is about 40% shorter today.":"Week 4 is a lighter week: about 25% shorter.");
+  if(f>1)notes.push("You’re on a roll: about 25% more rounds and minutes today.");
+  return mk(base,{ex});
+}
+function planFor(d){
+  if(state.plans[d])return state.plans[d];
+  if((state.exerciseDone[d]||[]).length||Object.keys(state.sets[d]||{}).length)return split[(d-1)%7]; // logged before the coach existed
+  return buildPlan(d);
+}
+function lockPlan(d){if(!state.plans[d]){const p=planFor(d);state.plans[d]={...p,ex:p.ex.map(e=>e.slice()),notes:(p.notes||[]).slice()}}return state.plans[d]}
 function nudgeFor(){
   const td=todayDay();if(!td||td<1||td>30)return null;
-  const w=split[(td-1)%7],si=streakInfo(td),n=habitN(td),hm=nowHM();
+  const w=planFor(td),si=streakInfo(td),n=habitN(td),hm=nowHM();
   if(dayOK(td)&&workoutDone(td))return{text:`Day ${td} done ✅ ${si.cur>=2?`Your streak is ${si.cur} days.`:"Nice work."} See you tomorrow.`,btn:null};
   if(hm>=state.rem.evening&&!dayOK(td)){const need=4-n;
     return{text:si.cur>0?`${need} more habit${need===1?"":"s"} or the 10-min workout keeps your ${si.cur}-day streak 🔥`:`${need} more habit${need===1?"":"s"} to make today count.`,btn:"Tick habits",go:"tracker"}}
+  if(!workoutDone(td)&&!state.plans[td]&&w.type!=="Recovery"&&hm<state.rem.evening)return{text:`Today: ${w.name}. Do your 10-second check-in and the coach adapts the session to you.`,btn:"Check in",go:"plan"};
   if(!workoutDone(td))return{text:`Today: ${w.name}. ${w.type==="Recovery"?"Easy walk + mobility.":"Short on time? The 10-min version counts."}`,btn:"Start workout",go:"plan"};
   if(!dayOK(td)){const need=4-n;return{text:`Workout done 💪 ${need} more habit${need===1?"":"s"} to complete the day.`,btn:"Tick habits",go:"tracker"}}
   return null;
@@ -867,7 +952,7 @@ function renderNudge(){
   if(show)$("backupText").textContent=days===null?"You haven’t saved a backup yet. If this browser’s data is cleared, your progress is gone.":`Last backup was ${days} days ago. Save a fresh copy to Drive or email.`;
 }
 function renderDay(){
-  const idx=(currentDay-1)%7,w=split[idx],td=todayDay();
+  const w=planFor(currentDay),td=todayDay();
   $("todayName").textContent=w.name;$("todayDesc").textContent=w.desc;
   $("bibNum").innerHTML=`${String(currentDay).padStart(2,"0")}<small>of 30</small>`;$("bibNum").setAttribute("aria-label",`Day ${currentDay} of 30`);
   $("bibWeek").textContent=`Week ${Math.ceil(currentDay/7)}`;
@@ -884,7 +969,7 @@ function setDay(d){currentDay=clampDay(d);renderAll()}
 
 /* ---------- Workout ---------- */
 function lastSetNote(exName){
-  for(let d=currentDay-1;d>=1;d--){const idx=(d-1)%7,i=split[idx].ex.findIndex(e=>e[0]===exName);if(i<0)continue;const v=(state.sets[d]||{})[i];if(v)return{d,v}}
+  for(let d=currentDay-1;d>=1;d--){if(!state.sets[d])continue;const i=planFor(d).ex.findIndex(e=>e[0]===exName);if(i<0)continue;const v=state.sets[d][i];if(v)return{d,v}}
   return null;
 }
 /* Progressive overload: read what you logged last time ("3×10 @ 7 kg", "3 x 25 sec")
@@ -904,7 +989,7 @@ function overloadHint(last,presc){
   return{text:`Try ${p.sets}×${p.reps+1}${w} — 1 more rep`,best:p};
 }
 const volume=p=>p?p.sets*p.reps*(p.kg||1):0;
-function bestBefore(exName){let best=0;for(let d=currentDay-1;d>=1;d--){const idx=(d-1)%7,i=split[idx].ex.findIndex(e=>e[0]===exName);if(i<0)continue;best=Math.max(best,volume(parseSet((state.sets[d]||{})[i])))}return best}
+function bestBefore(exName){let best=0;for(let d=currentDay-1;d>=1;d--){if(!state.sets[d])continue;const i=planFor(d).ex.findIndex(e=>e[0]===exName);if(i<0)continue;best=Math.max(best,volume(parseSet(state.sets[d][i])))}return best}
 
 /* 10-minute minimum version: 3 moves × 2 sets for strength days, 10 easy minutes for cardio. */
 function miniPlan(w){
@@ -912,20 +997,75 @@ function miniPlan(w){
   if(w.type==="Conditioning")return[["Brisk walk or marching","8 min"],["Bodyweight squats","1 × 10"],["Stretch","2 min"]];
   return w.ex.slice(0,3).map(e=>[e[0],String(e[1]).replace(/^\s*\d+\s*×/,"2 ×")]);
 }
+function libGuide(name){const e=LIBX[name];return e?{img:e.id,remote:!e.local,steps:e.steps,src:""}:null}
+
+/* ---------- Coach panel: check-in form, or what the coach changed and why ---------- */
+const ciDraft={sleep:null,energy:null,sore:[]};
+const CI_SLEEP=[["0","Under 6 h"],["1","6–7 h"],["2","7 h or more"]];
+const CI_ENERGY=[["1","Drained"],["2","Low"],["3","OK"],["4","Good"],["5","Great"]];
+const CI_SORE=[["none","Not sore"],["legs","Legs"],["back","Back"],["chest","Chest & shoulders"],["arms","Arms"],["core","Core"]];
+const READY_LABEL={great:"Well rested: harder session",normal:"Normal session",low:"Low energy: short session",sick:"Unwell: rest day"};
+function chipRow(q,opts,sel){return opts.map(([v,t])=>`<button type="button" class="chip${sel(v)?" on":""}" data-ci="${q}" data-v="${v}" aria-pressed="${sel(v)}">${t}</button>`).join("")}
+function renderCoach(w){
+  const d=currentDay,td=todayDay(),locked=!!state.plans[d],isToday=td===d,box=$("coach");
+  const canCheckin=isToday&&!locked&&split[(d-1)%7].type!=="Recovery";
+  if(canCheckin){
+    box.classList.remove("hidden");
+    $("coachBody").innerHTML=`<div class="section-title" style="margin:0"><div><b>Morning check-in</b><div class="muted coachsub">10 seconds. Today’s workout adapts to your answers.</div></div></div>
+      <div class="q"><span>Sleep</span><div class="chips">${chipRow("sleep",CI_SLEEP,v=>ciDraft.sleep===v)}</div></div>
+      <div class="q"><span>Energy</span><div class="chips">${chipRow("energy",CI_ENERGY,v=>ciDraft.energy===v)}</div></div>
+      <div class="q"><span>Sore</span><div class="chips">${chipRow("sore",CI_SORE,v=>v==="none"?!ciDraft.sore.length&&ciDraft.soreTouched:ciDraft.sore.includes(v))}</div></div>
+      <div class="ciend"><label class="checkline"><input type="checkbox" id="ciSick" ${ciDraft.sick?"checked":""}>I feel sick today</label>
+      <button class="primary" id="ciGo">Build today’s workout</button></div>`;
+    return}
+  const notes=(w.notes||[]).slice();if(isToday){const pn=plateauNote();if(pn)notes.push(pn)}
+  if(locked&&state.checkin[d]){
+    box.classList.remove("hidden");
+    const canRedo=isToday&&!(state.exerciseDone[d]||[]).length&&!Object.values(state.sets[d]||{}).some(Boolean);
+    $("coachBody").innerHTML=`<div class="section-title" style="margin:0"><div><b>Coach</b><div class="muted coachsub">${READY_LABEL[w.ready]||"Today’s plan"}</div></div>${canRedo?`<button class="howbtn" id="ciRedo">Redo check-in</button>`:""}</div>${notes.length?`<ul class="coachnotes">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}`;
+    return}
+  if(notes.length||(!locked&&td&&d>td)){
+    box.classList.remove("hidden");
+    $("coachBody").innerHTML=`<div><b>Coach</b><div class="muted coachsub">${!locked&&td&&d>td?"Preview. On the day, your check-in adapts it.":"Today’s plan"}</div></div>${notes.length?`<ul class="coachnotes">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}`;
+    return}
+  box.classList.add("hidden");
+}
+function submitCheckin(){
+  const d=currentDay;
+  if(!$("ciSick").checked&&(ciDraft.sleep===null||ciDraft.energy===null)){toast("Pick your sleep and energy first.");return}
+  state.checkin[d]={sleep:+(ciDraft.sleep??1),energy:+(ciDraft.energy??3),sore:ciDraft.sore.slice(),sick:$("ciSick").checked};
+  const j=state.journal[d]||{};state.journal[d]={...j,energy:j.energy||String(state.checkin[d].energy)};
+  delete state.plans[d];lockPlan(d);save();
+  Object.assign(ciDraft,{sleep:null,energy:null,sore:[],sick:false,soreTouched:false});
+  renderAll();toast(READY_LABEL[state.plans[d].ready]+" ready 💪");
+}
+function swapExercise(i){
+  const d=currentDay,p=lockPlan(d),e=p.ex[i],info=LIBX[e[0]];if(!info)return;
+  const slot=e[3]||info.slot,list=LIB[slot],names=new Set(p.ex.map(x=>x[0]));
+  const start=list.findIndex(x=>x.n===e[0]);let next=null;
+  for(let t=1;t<=list.length;t++){const c=list[(start+t)%list.length];if(!names.has(c.n)){next=c;break}}
+  if(!next){toast("No other exercise for this slot.");return}
+  const sets=+(String(e[1]).match(/^\s*(\d+)/)||[0,3])[1];
+  p.ex[i]=[next.n,presc(next,slot,sets),CUES[next.n]||SLOTCUE[slot],slot];
+  if(state.sets[d])delete state.sets[d][i];openGuides.delete(e[0]);
+  save();renderWorkout();toast(`Swapped to ${next.n}`);
+}
 let miniOpen=false;
 const openGuides=new Set();
-function guideHTML(name){const g=GUIDE[name];if(!g)return"";
-  const pics=g.img?`<div class="pics">${[0,1].map(n=>`<figure><img src="img/ex/${encodeURIComponent(g.img)}/${n}.jpg" alt="${esc(name)} — ${n?"finish":"start"} position" loading="lazy" width="480" height="320"><figcaption>${n?"2 · Finish":"1 · Start"}</figcaption></figure>`).join("")}</div>`:"";
+const RAW="https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
+function guideHTML(name){const g=GUIDE[name]||libGuide(name);if(!g)return"";
+  const pics=g.img?`<div class="pics">${[0,1].map(n=>`<figure><img src="${g.remote?RAW:"img/ex/"}${encodeURIComponent(g.img)}/${n}.jpg" alt="${esc(name)} — ${n?"finish":"start"} position" loading="lazy" width="480" height="320"><figcaption>${n?"2 · Finish":"1 · Start"}</figcaption></figure>`).join("")}</div>`:"";
   return `<div class="guide">${pics}<ol>${g.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>${g.src&&g.src.toLowerCase()!==name.toLowerCase()?`<p class="src">Photos show “${esc(g.src)}” — same movement${/goblet/i.test(g.src)?" (a dumbbell works the same as a kettlebell)":""}.</p>`:""}</div>`}
 function renderWorkout(){
-  const idx=(currentDay-1)%7,w=split[idx],done=state.exerciseDone[currentDay]||[],sets=state.sets[currentDay]||{};
+  const idx=(currentDay-1)%7,w=planFor(currentDay),done=state.exerciseDone[currentDay]||[],sets=state.sets[currentDay]||{};
+  renderCoach(w);
   $("workoutTitle").textContent=`${state.profile.start?dayLabel(currentDay).split(",")[0]+" · ":"Day "+currentDay+" · "}${w.name}`;
   $("workoutTag").textContent=w.type;$("workoutTag").className="tag "+tagClass(w.type);
   $("exerciseList").innerHTML=w.ex.map((e,i)=>{const last=w.type!=="Recovery"?lastSetNote(e[0]):null,hint=last?overloadHint(last.v,e[1]):null;return `
     <div class="exercise${done.includes(i)?" done":""}">
       <label class="exhead"><div><b>${esc(e[0])}</b><small>${esc(e[1])}</small></div><input class="check" type="checkbox" data-ex="${i}" ${done.includes(i)?"checked":""} aria-label="Mark ${esc(e[0])} done"></label>
       <p class="cue">${esc(e[2])}</p>
-      ${GUIDE[e[0]]?`<button class="howbtn" data-guide="${i}" aria-expanded="${openGuides.has(e[0])}">${openGuides.has(e[0])?"Hide guide ▴":"How to ▾"}</button>${openGuides.has(e[0])?guideHTML(e[0]):""}`:""}
+      <div class="exactions">${(GUIDE[e[0]]||LIBX[e[0]])?`<button class="howbtn" data-guide="${i}" aria-expanded="${openGuides.has(e[0])}">${openGuides.has(e[0])?"Hide guide ▴":"How to ▾"}</button>`:""}${w.type==="Strength"&&LIBX[e[0]]&&!done.includes(i)?`<button class="howbtn" data-swap="${i}" aria-label="Swap ${esc(e[0])} for a similar exercise">⇄ Swap</button>`:""}</div>${openGuides.has(e[0])?guideHTML(e[0]):""}
       ${w.type!=="Recovery"?`<div class="setlog"><input data-set="${i}" value="${esc(sets[i]||"")}" placeholder="What did you do? e.g. 3×12 @ 7 kg" maxlength="60">${last?`<span class="last">Last (day ${last.d}): ${esc(last.v)}</span>`:""}${hint?`<span class="hint">↑ ${esc(hint.text)}</span>`:""}</div>`:""}
     </div>`}).join("");
   const mp=miniPlan(w);$("miniBox").classList.toggle("hidden",!mp);
@@ -1039,7 +1179,7 @@ function renderAnalytics(){
   const days=Array.from({length:30},(_,i)=>i+1),checked=days.filter(d=>habitN(d)>0);
   $("daysTracked").textContent=checked.length;
   $("habitAverage").textContent=checked.length?Math.round(checked.reduce((s,d)=>s+habitN(d),0)/(checked.length*6)*100)+"%":"0%";
-  $("workoutsDone").textContent=days.filter(d=>{const n=(state.exerciseDone[d]||[]).length;return n>=Math.ceil(split[(d-1)%7].ex.length/2)}).length;
+  $("workoutsDone").textContent=days.filter(workoutDone).length;
   $("bestStreak").textContent=bestStreak();
   const fd=days.filter(d=>foodForDay(d).length),avg=k=>fd.length?fd.reduce((s,d)=>s+foodForDay(d).reduce((a,x)=>a+(+x[k]||0),0),0)/fd.length:null;
   const ak=avg("kcal"),ap=avg("protein");$("avgKcal").textContent=ak===null?"—":fmt(ak);$("avgProtein").textContent=ap===null?"—":Math.round(ap)+" g";
@@ -1096,28 +1236,36 @@ document.addEventListener("click",e=>{
     save();renderHabits();renderDayDots();return}
   if(b.dataset.delFood!==undefined){const a=foodForDay(currentDay).slice(),[gone]=a.splice(+b.dataset.delFood,1);state.food[currentDay]=a;save();renderFood();toast(`Removed ${gone.name}`);return}
   if(b.dataset.delLog!==undefined){if(!confirm("Delete this measurement?"))return;state.logs=state.logs.filter(x=>x.date!==b.dataset.delLog);save();renderLogs();return}
-  if(b.dataset.guide!==undefined){const name=split[(currentDay-1)%7].ex[+b.dataset.guide][0];openGuides.has(name)?openGuides.delete(name):openGuides.add(name);renderWorkout();return}
+  if(b.dataset.ci){const q=b.dataset.ci,v=b.dataset.v;
+    if(q==="sore"){ciDraft.soreTouched=true;if(v==="none")ciDraft.sore=[];else ciDraft.sore=ciDraft.sore.includes(v)?ciDraft.sore.filter(x=>x!==v):[...ciDraft.sore,v]}
+    else ciDraft[q]=ciDraft[q]===v?null:v;
+    ciDraft.sick=$("ciSick")?$("ciSick").checked:false;renderCoach(planFor(currentDay));return}
+  if(b.id==="ciGo"){submitCheckin();return}
+  if(b.id==="ciRedo"){delete state.plans[currentDay];delete state.checkin[currentDay];save();renderAll();return}
+  if(b.dataset.swap!==undefined){swapExercise(+b.dataset.swap);return}
+  if(b.dataset.guide!==undefined){const name=planFor(currentDay).ex[+b.dataset.guide][0];openGuides.has(name)?openGuides.delete(name):openGuides.add(name);renderWorkout();return}
   if(b.dataset.offAdd!==undefined){const r=offResults[+b.dataset.offAdd],g=+$("offg"+b.dataset.offAdd).value;if(!(g>0)){toast("Enter grams eaten.");return}
     const f=g/100;addFood({name:`${r.name} (${g} g)`,kcal:Math.round(r.kcal*f),protein:r1(r.protein*f),carbs:r1(r.carbs*f),fat:r1(r.fat*f),meal:guessMeal()});toast(`Added ${r.name}`);return}
   if(b.dataset.preset!==undefined){const p=presets[+b.dataset.preset];addFood({...p,meal:guessMeal()});toast(`Added ${p.name} to ${guessMeal()}`);return}
 });
 document.addEventListener("change",e=>{
   const el=e.target;
-  if(el.dataset.ex!==undefined){const a=new Set(state.exerciseDone[currentDay]||[]),i=+el.dataset.ex;el.checked?a.add(i):a.delete(i);state.exerciseDone[currentDay]=[...a];
-    const total=split[(currentDay-1)%7].ex.length;
+  if(el.dataset.ex!==undefined){lockPlan(currentDay);const a=new Set(state.exerciseDone[currentDay]||[]),i=+el.dataset.ex;el.checked?a.add(i):a.delete(i);state.exerciseDone[currentDay]=[...a];
+    const pl=planFor(currentDay),total=pl.ex.length;
+    if(a.size===total&&pl.ready==="low")state.mini[currentDay]=true;
     if(a.size===total){const h=new Set(state.checks[currentDay]||[]);h.add(0);state.checks[currentDay]=[...h];toast("Workout complete — habit ticked ✓")}
     save();renderWorkout();renderHabits();renderDayDots();return}
   if(el.id==="miniDone"){if(el.checked){state.mini[currentDay]=true;const h=new Set(state.checks[currentDay]||[]);h.add(0);state.checks[currentDay]=[...h];toast("10-minute workout logged — today counts for your streak 🔥")}
-    else{delete state.mini[currentDay];if((state.exerciseDone[currentDay]||[]).length<split[(currentDay-1)%7].ex.length)state.checks[currentDay]=(state.checks[currentDay]||[]).filter(i=>i!==0)}
+    else{delete state.mini[currentDay];if((state.exerciseDone[currentDay]||[]).length<planFor(currentDay).ex.length)state.checks[currentDay]=(state.checks[currentDay]||[]).filter(i=>i!==0)}
     save();renderWorkout();renderHabits();renderDayDots();return}
-  if(el.dataset.set!==undefined){const name=split[(currentDay-1)%7].ex[+el.dataset.set][0],v=volume(parseSet(el.value)),prev=bestBefore(name);
+  if(el.dataset.set!==undefined){const name=planFor(currentDay).ex[+el.dataset.set][0],v=volume(parseSet(el.value)),prev=bestBefore(name);
     if(prev&&v>prev){beep(1);toast(`New personal best on ${name} 🏆`)}return}
   if(["remMorning","remEvening"].includes(el.id)){state.rem.morning=$("remMorning").value||"07:00";state.rem.evening=$("remEvening").value||"21:00";save();renderNudge();toast("Reminder times saved");return}
   if(el.dataset.habit!==undefined){const a=new Set(state.checks[currentDay]||[]),i=+el.dataset.habit;el.checked?a.add(i):a.delete(i);state.checks[currentDay]=[...a];save();renderHabits();renderDayDots();return}
 });
 document.addEventListener("input",e=>{
   const el=e.target;
-  if(el.dataset.set!==undefined){(state.sets[currentDay]=state.sets[currentDay]||{})[el.dataset.set]=el.value.trim();save();return}
+  if(el.dataset.set!==undefined){lockPlan(currentDay);(state.sets[currentDay]=state.sets[currentDay]||{})[el.dataset.set]=el.value.trim();save();return}
   if(["journal","energy","sleepHrs"].includes(el.id)){state.journal[currentDay]={text:$("journal").value,energy:$("energy").value,sleep:$("sleepHrs").value};save()}
 });
 $("jumpToday").onclick=()=>setDay(todayDay());
