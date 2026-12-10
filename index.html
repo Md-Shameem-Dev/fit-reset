@@ -113,6 +113,22 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .weekbar{display:flex;justify-content:space-between;font-size:13px}
 .footer{margin-top:22px;color:var(--muted);font-size:12px}
+.howbtn{padding:5px 10px;font-size:12px;border-radius:99px;margin-top:8px}
+.guide{margin-top:10px;background:#101713;border:1px solid var(--line);border-radius:14px;padding:12px}
+.guide .pics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.guide figure{margin:0;position:relative}
+.guide img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:10px;background:#1b2621;display:block}
+.guide figcaption{position:absolute;left:6px;top:6px;background:#0c1110d9;color:var(--green);font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px}
+.guide ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:13px;color:#dce8df}
+.guide .src{font-size:11px;color:var(--muted);margin-top:8px}
+.results{display:grid;gap:8px;margin-top:10px}
+.result{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;background:var(--panel2);border-radius:12px;padding:10px 12px}
+.result small{color:var(--muted);display:block;font-size:12px}
+.result .inputrow{grid-column:1/-1}
+.result input{width:90px;flex:none;padding:7px 9px}
+.scanbox{position:relative;margin-top:10px}
+.scanbox video{width:100%;border-radius:12px;background:#000;max-height:260px;object-fit:cover}
+.scanbox .line{position:absolute;left:10%;right:10%;top:50%;height:2px;background:var(--red);box-shadow:0 0 8px var(--red)}
 @media(max-width:820px){.hero,.grid{grid-template-columns:1fr}.wrap{padding:18px 14px 110px}.top{align-items:flex-start}}
 @media(max-width:520px){.form2{grid-template-columns:1fr}.form2 .wide{grid-column:auto}.kpi{grid-template-columns:1fr 1fr 1fr}.kpi .stat b{font-size:17px}.macro{grid-template-columns:1fr 1fr}.daypicker{grid-template-columns:repeat(6,1fr)}.pill{display:none}.timer .clock{font-size:46px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -181,7 +197,7 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
     <div id="exerciseList"></div>
     <div class="progress"><i id="workoutProgress"></i></div>
     <small class="muted" id="workoutProgressText">0 exercises completed</small>
-    <p class="note">Tap an exercise to tick it off. Log what you did (e.g. “3×12 @ 7 kg”) — next week you’ll see it as a target to beat. Warm up 5–8 min. Use bodyweight or a lighter variation if 7 kg is too heavy.</p>
+    <p class="note">Tap “How to” for start/finish photos and steps. Tick an exercise when done. Log what you did (e.g. “3×12 @ 7 kg”) — next week you’ll see it as a target to beat. Warm up 5–8 min. Use bodyweight or a lighter variation if 7 kg is too heavy.</p>
   </div>
   <div class="stack">
     <div class="card timer" id="timerCard">
@@ -216,6 +232,10 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
     <div class="eyebrow" style="margin-top:16px">Water</div>
     <div class="water" id="water" aria-label="Glasses of water (250 ml each)"></div>
     <small class="muted" id="waterText">0 of 10 glasses</small>
+    <div class="eyebrow" style="margin-top:16px">Steps</div>
+    <div class="inputrow" style="margin-top:8px"><input id="stepsInput" type="number" min="0" max="100000" inputmode="numeric" placeholder="Today’s steps from your phone"><button id="stepsSave" class="primary">Save</button></div>
+    <div class="metricbar"><i id="stepsBar"></i></div>
+    <small class="muted" id="stepsText">Goal: 8,000 steps</small>
     <div style="margin-top:14px"><button id="resetHabits" class="smallbtn">Reset this day</button></div>
   </div>
   <div class="card">
@@ -250,6 +270,15 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
     <div id="foodEntries" class="muted">No food logged yet.</div>
   </div>
   <div class="stack">
+    <div class="card">
+      <div class="section-title"><h2>Search foods</h2><span class="muted">Open Food Facts</span></div>
+      <form class="inputrow" id="offForm" autocomplete="off"><input id="offQuery" placeholder="Packaged food or brand, e.g. Amul paneer" maxlength="80"><button class="primary" type="submit">Search</button></form>
+      <div class="inputrow" style="margin-top:8px"><button id="scanBtn" class="smallbtn">📷 Scan barcode</button><input id="barcodeInput" inputmode="numeric" placeholder="or type barcode" style="flex:1;padding:7px 10px;font-size:13px"><button id="barcodeGo" class="smallbtn">Look up</button></div>
+      <div class="scanbox hidden" id="scanBox"><video id="scanVideo" playsinline muted></video><div class="line"></div><button class="smallbtn" id="scanStop" style="position:absolute;right:8px;top:8px">Close</button></div>
+      <div id="offStatus" class="note" style="margin-top:8px"></div>
+      <div class="results" id="offResults"></div>
+      <p class="note">Values are per 100 g from the free Open Food Facts database (best for packaged foods). Enter the grams you ate before adding.</p>
+    </div>
     <div class="card">
       <div class="section-title"><h2>Quick add</h2><span class="muted">Tap to log</span></div>
       <div class="chips" id="presets"></div>
@@ -338,6 +367,10 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
       <div class="section-title"><h2>Calories by day</h2><span class="muted">dashed = target</span></div>
       <canvas id="kcalChart" aria-label="Daily calories chart"></canvas>
     </div>
+    <div class="card">
+      <div class="section-title"><h2>Steps by day</h2><span class="muted">dashed = goal</span></div>
+      <canvas id="stepsChart" aria-label="Daily steps chart"></canvas>
+    </div>
   </div>
   <div class="card">
     <div class="section-title"><h2>Challenge analytics</h2></div>
@@ -348,6 +381,9 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
       <div class="stat"><b id="bestStreak">0</b><small>best streak</small></div>
       <div class="stat"><b id="avgKcal">—</b><small>avg kcal logged</small></div>
       <div class="stat"><b id="avgProtein">—</b><small>avg protein</small></div>
+      <div class="stat"><b id="avgSteps">—</b><small>avg steps</small></div>
+      <div class="stat"><b id="stepDays">0</b><small>days at step goal</small></div>
+      <div class="stat"><b id="totalSteps">0</b><small>total steps</small></div>
     </div>
     <div class="section-title" style="margin-top:20px"><h2>Weekly habit consistency</h2></div>
     <div id="weeklyStats"></div>
@@ -376,6 +412,7 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
         <option value="300">Gentle (~300 kcal deficit)</option>
         <option value="450">Standard (~450 kcal deficit)</option>
         <option value="600">Faster (~600 kcal deficit)</option></select></label>
+      <label class="field wide">Daily step goal<input id="pSteps" type="number" min="1000" max="40000" step="500"></label>
       <label class="field wide">Override calorie target (optional)<input id="pOverride" type="number" min="1000" max="5000" placeholder="Leave blank to use the estimate"></label>
       <button class="primary wide" type="submit">Save profile</button>
     </form>
@@ -404,6 +441,7 @@ canvas{display:block;width:100%;height:230px;background:#101713;border:1px solid
 <div class="minitimer hidden" id="miniTimer" title="Back to timer"><span class="phase" id="miniPhase">Rest</span><b id="miniClock">0:00</b></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="guide.js"></script>
 <script>
 "use strict";
 /* ---------- Plan data ---------- */
@@ -490,9 +528,9 @@ function normalize(s){
   const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:{};
   s=obj(s);
   const out={
-    profile:Object.assign({name:"",start:"",weight:70,height:170,age:21,sex:"male",activity:"1.45",pace:"450",override:""},obj(s.profile)),
+    profile:Object.assign({name:"",start:"",weight:70,height:170,age:21,sex:"male",activity:"1.45",pace:"450",override:"",stepGoal:8000},obj(s.profile)),
     checks:obj(s.checks),exerciseDone:obj(s.exerciseDone),sets:obj(s.sets),food:obj(s.food),
-    water:obj(s.water),journal:obj(s.journal),logs:Array.isArray(s.logs)?s.logs:[]
+    water:obj(s.water),steps:obj(s.steps),journal:obj(s.journal),logs:Array.isArray(s.logs)?s.logs:[]
   };
   // dedupe arrays (older versions could store duplicates)
   for(const k of ["checks","exerciseDone"])for(const d in out[k])out[k][d]=[...new Set((out[k][d]||[]).map(Number))];
@@ -575,6 +613,10 @@ function lastSetNote(exName){
   for(let d=currentDay-1;d>=1;d--){const idx=(d-1)%7,i=split[idx].ex.findIndex(e=>e[0]===exName);if(i<0)continue;const v=(state.sets[d]||{})[i];if(v)return{d,v}}
   return null;
 }
+const openGuides=new Set();
+function guideHTML(name){const g=GUIDE[name];if(!g)return"";
+  const pics=g.img?`<div class="pics">${[0,1].map(n=>`<figure><img src="img/ex/${encodeURIComponent(g.img)}/${n}.jpg" alt="${esc(name)} — ${n?"finish":"start"} position" loading="lazy" width="480" height="320"><figcaption>${n?"2 · Finish":"1 · Start"}</figcaption></figure>`).join("")}</div>`:"";
+  return `<div class="guide">${pics}<ol>${g.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>${g.src&&g.src.toLowerCase()!==name.toLowerCase()?`<p class="src">Photos show “${esc(g.src)}” — same movement${/goblet/i.test(g.src)?" (a dumbbell works the same as a kettlebell)":""}.</p>`:""}</div>`}
 function renderWorkout(){
   const idx=(currentDay-1)%7,w=split[idx],done=state.exerciseDone[currentDay]||[],sets=state.sets[currentDay]||{};
   $("workoutTitle").textContent=`${state.profile.start?dayLabel(currentDay).split(",")[0]+" · ":"Day "+currentDay+" · "}${w.name}`;
@@ -583,6 +625,7 @@ function renderWorkout(){
     <div class="exercise${done.includes(i)?" done":""}">
       <label class="exhead"><div><b>${esc(e[0])}</b><small>${esc(e[1])}</small></div><input class="check" type="checkbox" data-ex="${i}" ${done.includes(i)?"checked":""} aria-label="Mark ${esc(e[0])} done"></label>
       <p class="cue">${esc(e[2])}</p>
+      ${GUIDE[e[0]]?`<button class="howbtn" data-guide="${i}" aria-expanded="${openGuides.has(e[0])}">${openGuides.has(e[0])?"Hide guide ▴":"How to ▾"}</button>${openGuides.has(e[0])?guideHTML(e[0]):""}`:""}
       ${w.type!=="Recovery"?`<div class="setlog"><input data-set="${i}" value="${esc(sets[i]||"")}" placeholder="What did you do? e.g. 3×12 @ 7 kg" maxlength="60">${last?`<span class="last">Last (day ${last.d}): ${esc(last.v)}</span>`:""}</div>`:""}
     </div>`}).join("");
   const total=w.ex.length,n=done.length;
@@ -600,6 +643,9 @@ function renderHabits(){
   const wv=state.water[currentDay]||0;
   $("water").innerHTML=Array.from({length:WATER_GLASSES},(_,i)=>`<button class="${i<wv?"full":""}" data-water="${i+1}" aria-label="${i+1} glasses">${i<wv?"💧":"·"}</button>`).join("");
   $("waterText").textContent=`${wv} of ${WATER_GLASSES} glasses · ${wv*0.25} L`;
+  const st=state.steps[currentDay],goal=+state.profile.stepGoal||8000;
+  $("stepsInput").value=st??"";$("stepsBar").style.width=Math.min(100,(st||0)/goal*100)+"%";
+  $("stepsText").textContent=st?`${fmt(st)} / ${fmt(goal)} steps`+(st>=goal?" — goal hit 🎉":` · ${fmt(goal-st)} to go`):`Goal: ${fmt(goal)} steps · copy today’s count from your phone’s step counter`;
   const j=state.journal[currentDay]||{};
   $("journal").value=j.text||"";$("energy").value=j.energy||"";$("sleepHrs").value=j.sleep||"";
 }
@@ -671,6 +717,18 @@ function drawKcal(){
   ctx.fillStyle="#9aada1";ctx.textAlign="center";ctx.font="11px system-ui,sans-serif";[1,8,15,22,29].forEach(d=>ctx.fillText(d,pad.l+(d-.5)*bw,H-7));
 }
 
+function drawSteps(){
+  const c=$("stepsChart"),s=setupCanvas(c);if(!s)return;const{ctx,W,H}=s;ctx.clearRect(0,0,W,H);
+  const goal=+state.profile.stepGoal||8000,data=Array.from({length:30},(_,i)=>+state.steps[i+1]||0);
+  if(!data.some(v=>v>0)){ctx.fillStyle="#9aada1";ctx.font="14px system-ui,sans-serif";ctx.textAlign="center";ctx.fillText("Save your daily steps in Habits to see them here",W/2,H/2);return}
+  const pad={l:48,r:12,t:16,b:24},max=Math.ceil(Math.max(goal*1.25,...data)/2000)*2000;
+  grid(ctx,W,H,0,max,pad);
+  const bw=(W-pad.l-pad.r)/30,Y=v=>pad.t+(max-v)*(H-pad.t-pad.b)/max;
+  data.forEach((v,i)=>{if(!v)return;ctx.fillStyle=v>=goal?(i+1===currentDay?"#a6e3b2":"#4d9b69"):(i+1===currentDay?"#cfe4f5":"#5f8fb3");ctx.fillRect(pad.l+i*bw+bw*.15,Y(v),bw*.7,Y(0)-Y(v))});
+  ctx.setLineDash([5,4]);ctx.strokeStyle="#edf5ef";ctx.beginPath();ctx.moveTo(pad.l,Y(goal));ctx.lineTo(W-pad.r,Y(goal));ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#9aada1";ctx.textAlign="center";ctx.font="11px system-ui,sans-serif";[1,8,15,22,29].forEach(d=>ctx.fillText(d,pad.l+(d-.5)*bw,H-7));
+}
+
 /* ---------- Analytics ---------- */
 function renderAnalytics(){
   const days=Array.from({length:30},(_,i)=>i+1),checked=days.filter(d=>habitN(d)>0);
@@ -680,18 +738,20 @@ function renderAnalytics(){
   $("bestStreak").textContent=bestStreak();
   const fd=days.filter(d=>foodForDay(d).length),avg=k=>fd.length?fd.reduce((s,d)=>s+foodForDay(d).reduce((a,x)=>a+(+x[k]||0),0),0)/fd.length:null;
   const ak=avg("kcal"),ap=avg("protein");$("avgKcal").textContent=ak===null?"—":fmt(ak);$("avgProtein").textContent=ap===null?"—":Math.round(ap)+" g";
+  const sd=days.filter(d=>+state.steps[d]>0),tot=sd.reduce((a,d)=>a+ +state.steps[d],0),sg=+state.profile.stepGoal||8000;
+  $("avgSteps").textContent=sd.length?fmt(tot/sd.length):"—";$("stepDays").textContent=sd.filter(d=>+state.steps[d]>=sg).length;$("totalSteps").textContent=tot>=1e5?r1(tot/1e3)+"k":fmt(tot);
   const last=todayDay()?clampDay(todayDay()):30;
   $("weeklyStats").innerHTML=Array.from({length:5},(_,i)=>{const ds=days.slice(i*7,i*7+7),n=ds.reduce((s,d)=>s+habitN(d),0),pct=Math.round(n/(ds.length*6)*100),future=state.profile.start&&ds[0]>last;
     return `<div><div class="weekbar"><b>Week ${i+1}${i===4?" (days 29–30)":""}</b><small class="muted">${future?"upcoming":pct+"%"}</small></div><div class="metricbar"><i style="width:${pct}%"></i></div></div>`}).join("");
   const denom=Math.max(1,checked.length);
   $("habitStats").innerHTML=habits.map((h,i)=>{const n=checked.filter(d=>(state.checks[d]||[]).includes(i)).length,pct=Math.round(n/denom*100);
     return `<div><div class="weekbar"><span>${h}</span><small class="muted">${n}/${checked.length}</small></div><div class="metricbar"><i style="width:${checked.length?pct:0}%"></i></div></div>`}).join("");
-  drawWeight();drawKcal();
+  drawWeight();drawKcal();drawSteps();
 }
 
 /* ---------- Settings ---------- */
 function renderSettings(){
-  const p=state.profile;$("pName").value=p.name;$("pStart").value=p.start;$("pWeight").value=p.weight;$("pHeight").value=p.height;$("pAge").value=p.age;$("pSex").value=p.sex;$("pActivity").value=p.activity;$("pPace").value=p.pace;$("pOverride").value=p.override;
+  const p=state.profile;$("pName").value=p.name;$("pStart").value=p.start;$("pWeight").value=p.weight;$("pHeight").value=p.height;$("pAge").value=p.age;$("pSex").value=p.sex;$("pActivity").value=p.activity;$("pPace").value=p.pace;$("pOverride").value=p.override;$("pSteps").value=p.stepGoal||8000;
   const t=targets();
   $("calcOut").innerHTML=`<div class="weekbar"><span>Resting burn (BMR)</span><b>${fmt(t.bmr)} kcal</b></div><div class="weekbar"><span>Maintenance (est.)</span><b>${fmt(t.tdee)} kcal</b></div><div class="weekbar"><span>Your daily target</span><b style="color:var(--green)">${fmt(t.kcal)} kcal</b></div><div class="weekbar"><span>Protein · fat · carbs</span><b>${t.protein} · ${t.fat} · ${t.carbs} g</b></div><div class="weekbar"><span>Water</span><b>~${t.water} L</b></div>`;
   ["gKcal","gProtein","gFat","gCarbs"].forEach((id,i)=>$(id).textContent=[fmt(t.kcal),t.protein+" g",t.fat+" g",t.carbs+" g"][i]);
@@ -717,6 +777,9 @@ document.addEventListener("click",e=>{
     save();renderHabits();renderDayDots();return}
   if(b.dataset.delFood!==undefined){const a=foodForDay(currentDay).slice(),[gone]=a.splice(+b.dataset.delFood,1);state.food[currentDay]=a;save();renderFood();toast(`Removed ${gone.name}`);return}
   if(b.dataset.delLog!==undefined){if(!confirm("Delete this measurement?"))return;state.logs=state.logs.filter(x=>x.date!==b.dataset.delLog);save();renderLogs();return}
+  if(b.dataset.guide!==undefined){const name=split[(currentDay-1)%7].ex[+b.dataset.guide][0];openGuides.has(name)?openGuides.delete(name):openGuides.add(name);renderWorkout();return}
+  if(b.dataset.offAdd!==undefined){const r=offResults[+b.dataset.offAdd],g=+$("offg"+b.dataset.offAdd).value;if(!(g>0)){toast("Enter grams eaten.");return}
+    const f=g/100;addFood({name:`${r.name} (${g} g)`,kcal:Math.round(r.kcal*f),protein:r1(r.protein*f),carbs:r1(r.carbs*f),fat:r1(r.fat*f),meal:guessMeal()});toast(`Added ${r.name}`);return}
   if(b.dataset.preset!==undefined){const p=presets[+b.dataset.preset];addFood({...p,meal:guessMeal()});toast(`Added ${p.name} to ${guessMeal()}`);return}
 });
 document.addEventListener("change",e=>{
@@ -747,11 +810,53 @@ $("logForm").onsubmit=e=>{e.preventDefault();const date=$("logDate").value,w=$("
   if(w&&date>=(sortedLogs().at(-1)?.date||"")){state.profile.weight=+w}
   save();$("weight").value="";$("waist").value="";renderLogs();renderHeader();renderSettings();toast("Entry saved")};
 $("profileForm").onsubmit=e=>{e.preventDefault();const p=state.profile;
-  Object.assign(p,{name:$("pName").value.trim(),start:$("pStart").value,weight:+$("pWeight").value,height:+$("pHeight").value,age:+$("pAge").value,sex:$("pSex").value,activity:$("pActivity").value,pace:$("pPace").value,override:$("pOverride").value});
+  Object.assign(p,{name:$("pName").value.trim(),start:$("pStart").value,weight:+$("pWeight").value,height:+$("pHeight").value,age:+$("pAge").value,sex:$("pSex").value,activity:$("pActivity").value,pace:$("pPace").value,override:$("pOverride").value,stepGoal:Math.max(1000,+$("pSteps").value||8000)});
   save();const td=todayDay();if(td)currentDay=clampDay(td);renderAll();toast("Profile saved — targets updated")};
 $("exportData").onclick=()=>{const blob=new Blob([JSON.stringify({app:"fitreset30",version:3,exported:new Date().toISOString(),...state},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`fitreset-30-backup-${iso(new Date())}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Backup downloaded")};
 $("importData").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const inc=JSON.parse(await f.text());if(!inc||typeof inc!=="object"||!Array.isArray(inc.logs))throw Error();if(!confirm("Replace all current data with this backup?"))return;state=normalize(inc);save();const td=todayDay();currentDay=clampDay(td||1);renderAll();toast("Backup imported")}catch{toast("That backup file couldn’t be read.")}finally{e.target.value=""}};
 $("wipeData").onclick=()=>{if(!confirm("Erase ALL data on this device? Export a backup first if you might need it."))return;["fitreset30_v1","fitreset30_v2",KEY].forEach(k=>localStorage.removeItem(k));state=normalize({});currentDay=1;renderAll();toast("All data erased")};
+
+/* ---------- Steps ---------- */
+$("stepsSave").onclick=()=>{const v=$("stepsInput").value.trim();if(v===""){delete state.steps[currentDay]}else{const n=Math.round(+v);if(!(n>=0&&n<=100000)){toast("Enter a step count between 0 and 100,000.");return}state.steps[currentDay]=n;if(n>=(+state.profile.stepGoal||8000))toast("Step goal hit 🎉");else toast("Steps saved")}save();renderHabits()};
+$("stepsInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("stepsSave").click()});
+
+/* ---------- Open Food Facts (free, no key) ---------- */
+let offResults=[],offBusy=false;
+const brandOf=b=>(Array.isArray(b)?b[0]:b||"").toString().replace(/^[a-z]{2}:/,"").split(",")[0];
+function offItem(p){const n=p.nutriments||{};const kcal=+n["energy-kcal_100g"]||(+n["energy_100g"]?n["energy_100g"]/4.184:0);
+  return{name:[brandOf(p.brands),p.product_name||p.product_name_en||"Unnamed product"].filter(Boolean).join(" "),kcal:+kcal||0,protein:+n.proteins_100g||0,carbs:+n.carbohydrates_100g||0,fat:+n.fat_100g||0,serving:+p.serving_quantity||100,code:p.code||""}}
+function renderOff(){$("offResults").innerHTML=offResults.map((r,i)=>`<div class="result"><div><b>${esc(r.name)}</b><small>per 100 g: ${fmt(r.kcal)} kcal · ${r1(r.protein)} P · ${r1(r.carbs)} C · ${r1(r.fat)} F</small></div>
+  <div class="inputrow"><input id="offg${i}" type="number" min="1" max="2000" value="${Math.round(Math.min(500,Math.max(10,r.serving)))}" aria-label="grams"><span class="muted" style="align-self:center;font-size:12px">g</span><button class="smallbtn primary" data-off-add="${i}">Add</button></div></div>`).join("")}
+async function offFetch(url){
+  if(!navigator.onLine)throw new Error("offline");
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),12000);
+  try{const r=await fetch(url,{signal:ctl.signal,headers:{Accept:"application/json"}});if(r.status===429||r.status===503)throw new Error("busy");if(!r.ok&&r.status!==404)throw new Error("http "+r.status);return r.status===404?null:await r.json()}finally{clearTimeout(t)}
+}
+function offErr(e){$("offStatus").textContent=e.message==="offline"?"You’re offline — search needs internet. Quick add still works.":e.message==="busy"?"The food database is busy (rate limit). Wait a minute and try again.":"Couldn’t reach the food database. Check your connection and try again."}
+$("offForm").onsubmit=async e=>{e.preventDefault();const q=$("offQuery").value.trim();if(q.length<2||offBusy)return;offBusy=true;$("offStatus").textContent="Searching…";offResults=[];renderOff();
+  try{const d=await offFetch("https://search.openfoodfacts.org/search?q="+encodeURIComponent(q)+"&page_size=12&langs=en&fields=code,product_name,product_name_en,brands,nutriments,serving_quantity");
+    offResults=((d&&d.hits)||[]).map(offItem).filter(r=>r.kcal>0);
+    $("offStatus").textContent=offResults.length?`${offResults.length} results — check the label matches your pack.`:"No matches with nutrition data. Try a brand name, or add it as a custom food.";renderOff()}
+  catch(err){offErr(err)}finally{offBusy=false}};
+async function lookupBarcode(code){code=String(code).replace(/\D/g,"");if(code.length<6){toast("That doesn’t look like a barcode.");return}
+  $("offStatus").textContent="Looking up "+code+"…";
+  try{const d=await offFetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=code,product_name,product_name_en,brands,nutriments,serving_quantity");
+    if(!d||d.status===0||!d.product){$("offStatus").textContent="Product "+code+" isn’t in Open Food Facts yet. Add it as a custom food using the pack label.";return}
+    const it=offItem({...d.product,code});if(!it.kcal){$("offStatus").textContent="Found “"+it.name+"” but it has no nutrition data. Use the pack label.";return}
+    offResults=[it];renderOff();$("offStatus").textContent="Found it — set the grams and tap Add."}
+  catch(err){offErr(err)}}
+$("barcodeGo").onclick=()=>lookupBarcode($("barcodeInput").value);
+let scanStream=null,scanLoop=null;
+function stopScan(){if(scanLoop)cancelAnimationFrame(scanLoop);scanLoop=null;if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;$("scanBox").classList.add("hidden")}
+$("scanStop").onclick=stopScan;
+$("scanBtn").onclick=async()=>{
+  if(!("BarcodeDetector" in window)){toast("Barcode scanning isn’t supported in this browser — type the number instead (Chrome on Android supports scanning).");$("barcodeInput").focus();return}
+  try{const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e"]});
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    const v=$("scanVideo");v.srcObject=scanStream;$("scanBox").classList.remove("hidden");await v.play();$("offStatus").textContent="Point the camera at the barcode…";
+    const tickScan=async()=>{if(!scanStream)return;try{const codes=await det.detect(v);if(codes.length){const c=codes[0].rawValue;stopScan();beep(1);$("barcodeInput").value=c;lookupBarcode(c);return}}catch{}scanLoop=requestAnimationFrame(tickScan)};
+    tickScan()}
+  catch(e){stopScan();toast(e.name==="NotAllowedError"?"Camera permission was denied.":"Couldn’t start the camera.")}};
 
 /* ---------- Timer ---------- */
 const T={mode:"rest",rest:90,running:false,phase:"idle",left:90,round:0,end:0,id:null};
